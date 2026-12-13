@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hard-hat check: runs in your browser</title>
+<meta name="description" content="Upload a site photo and see who is not wearing a hard hat. The model runs on your device; the photo never leaves it.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <h1>Who on site isn't wearing a hard hat?</h1>
+  <p class="lede">Drop in a photo from the site. A small detection model checks every head, right here in your browser. The photo is never uploaded.</p>
+</header>
+
+<main>
+  <section class="tool" aria-label="Check a photo">
+    <div class="stage">
+      <label class="drop" id="drop" for="file">
+        <input id="file" type="file" accept="image/*">
+        <span class="drop-title">Choose a site photo</span>
+        <span class="drop-sub">or drag it here. JPG or PNG.</span>
+      </label>
+      <canvas id="canvas" hidden aria-label="Photo with detections"></canvas>
+      <video id="video" playsinline muted hidden></video>
+    </div>
+
+    <aside class="panel">
+      <div class="sign" id="sign" data-state="idle" role="status" aria-live="polite">
+        <span class="sign-main" id="verdict">Waiting for a photo</span>
+        <span class="sign-sub" id="counts">&nbsp;</span>
+      </div>
+
+      <fieldset class="model">
+        <legend>Model</legend>
+        <label><input type="radio" name="model" value="int8" checked> Small and fast <small>(INT8, <span data-size="onnx_int8">–</span>)</small></label>
+        <label><input type="radio" name="model" value="fp32"> Full precision <small>(FP32, <span data-size="onnx_fp32">–</span>)</small></label>
+      </fieldset>
+
+      <div class="actions">
+        <button id="sample" type="button">Try a sample photo</button>
+        <button id="cam" type="button">Use my camera</button>
+      </div>
+      <p class="timing" id="timing">Model not loaded yet.</p>
+      <ul class="legend">
+        <li><i class="k helmet"></i> Hard hat on</li>
+        <li><i class="k head"></i> No hard hat</li>
+      </ul>
+    </aside>
+  </section>
+
+  <section class="numbers" aria-labelledby="numbers-h">
+    <h2 id="numbers-h">What shrinking the model costs</h2>
+    <p>Same model, four formats, measured once on 750 held-out photos it never saw in training. Accuracy is mAP50 (higher is better). Speed is one photo on a server CPU, 4 threads.</p>
+    <div class="table-wrap"><table id="results"><thead><tr><th scope="col">Format</th><th scope="col">Accuracy</th><th scope="col">No-helmet accuracy</th><th scope="col">Time per photo</th><th scope="col">File size</th></tr></thead><tbody></tbody></table></div>
+    <p class="note" id="hw"></p>
+  </section>
+
+  <section class="limits">
+    <h2>Before you rely on it</h2>
+    <ul>
+      <li>Trained on 3,500 public photos (CC0 Hard Hat Workers set). Most are daylight, close range. Night CCTV and far-away workers will be missed more often.</li>
+      <li>It finds heads and hard hats, not vests, gloves or harnesses.</li>
+      <li>Treat it as a second pair of eyes for a safety officer, not a replacement.</li>
+    </ul>
+  </section>
+</main>
+
+<footer><a href="https://github.com/Cavendish02/ppe-edge">Code, data card and how the numbers were measured</a></footer>
+
+<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

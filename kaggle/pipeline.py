@@ -51,10 +51,10 @@ shutil.rmtree(WORK / "runs", ignore_errors=True)
 fp32 = Path(YOLO(str(OUT / "best.pt")).export(format="onnx", opset=17, simplify=True, imgsz=640, dynamic=False))
 shutil.move(fp32, OUT / "ppe_fp32.onnx")
 import onnx
-from onnxconverter_common import float16
-# Resize stays FP32: converting it produces a type mismatch ORT refuses to load (seen on Kaggle)
-m16 = float16.convert_float_to_float16(onnx.load(OUT / "ppe_fp32.onnx"), keep_io_types=True,
-                                      op_block_list=float16.DEFAULT_OP_BLOCK_LIST + ["Resize"])
+# onnxconverter_common's FP16 pass left a float/float16 mismatch after Resize that ORT refuses to load
+# (two Kaggle runs, even with Resize blocked); onnxruntime's own converter handles it.
+from onnxruntime.transformers.float16 import convert_float_to_float16
+m16 = convert_float_to_float16(onnx.load(OUT / "ppe_fp32.onnx"), keep_io_types=True, op_block_list=["Resize"])
 onnx.save(m16, OUT / "ppe_fp16.onnx")
 
 from onnxruntime.quantization import (CalibrationDataReader, CalibrationMethod, QuantFormat,

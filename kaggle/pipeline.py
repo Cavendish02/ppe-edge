@@ -10,7 +10,7 @@ import numpy as np
 from PIL import Image
 
 SRC = next(Path("/kaggle/input").rglob("annotations")).parent  # mount path differs between Kaggle versions
-WORK = Path("/kaggle/working"); DATA = WORK / "data"
+WORK = Path("/kaggle/working"); DATA = Path("/kaggle/tmp/data")  # keep data out of the kernel output
 EPOCHS = int(os.environ.get("EPOCHS", 60))
 OUT = WORK / "out"; OUT.mkdir(exist_ok=True)
 
@@ -31,17 +31,25 @@ json.dump({"images": {n: len(v) for n, v in splits.items()}, "boxes": counts}, o
 
 # 2. train
 from ultralytics import YOLO
-model = YOLO("yolo11n.pt")
-model.train(data=str(yaml), epochs=EPOCHS, imgsz=640, batch=32, seed=0, deterministic=True,
-            patience=15, project=str(WORK / "runs"), name="train", exist_ok=True, plots=True)
-best = WORK / "runs/train/weights/best.pt"
+prev = [p for p in Path("/kaggle/input").rglob("best.pt")]
+if prev:  # reuse weights from the earlier training run (same seed/split), see README
+    best = prev[0]; print("reusing", best)
+    for f in ["results.csv", "results.png", "confusion_matrix.png"]:
+        for q in Path("/kaggle/input").rglob(f): shutil.copy(q, OUT / f); break
+else:
+    import torch
+    assert torch.cuda.is_available(), "no saved best.pt found and no GPU: refusing to train on CPU"
+    YOLO("yolo11n.pt").train(data=str(yaml), epochs=EPOCHS, imgsz=640, batch=32, seed=0, deterministic=True,
+                             patience=15, project=str(WORK / "runs"), name="train", exist_ok=True, plots=True)
+    best = WORK / "runs/train/weights/best.pt"
 shutil.copy(best, OUT / "best.pt")
 for f in ["results.csv", "results.png", "confusion_matrix.png"]:
     if (WORK / "runs/train" / f).exists(): shutil.copy(WORK / "runs/train" / f, OUT / f)
+shutil.rmtree(WORK / "runs", ignore_errors=True)
 
 # 3. export + quantise
-fp32 = Path(YOLO(str(best)).export(format="onnx", opset=17, simplify=True, imgsz=640, dynamic=False))
-shutil.copy(fp32, OUT / "ppe_fp32.onnx")
+fp32 = Path(YOLO(str(OUT / "best.pt")).export(format="onnx", opset=17, simplify=True, imgsz=640, dynamic=False))
+shutil.move(fp32, OUT / "ppe_fp32.onnx")
 import onnx
 from onnxconverter_common import float16
 m16 = float16.convert_float_to_float16(onnx.load(OUT / "ppe_fp32.onnx"), keep_io_types=True)
@@ -52,7 +60,12 @@ from onnxruntime.quantization import (CalibrationDataReader, CalibrationMethod, 
 from onnxruntime.quantization.shape_inference import quant_pre_process
 quant_pre_process(str(OUT / "ppe_fp32.onnx"), str(WORK / "fp32_pre.onnx"))
 
-calib_ids = splits["train"][:300]  # calibration from TRAIN only
+N_CALIB = 200
+# ORT's CalibMaxIntermediateOutputs flushes the activation buffer every k images to cap RAM (the first run was
+# OOM-killed). If k divides the image count the buffer is empty at the end and ORT raises "No data is collected",
+# so pick k from the image count instead of hard-coding it.
+FLUSH = next(k for k in range(24, 64) if N_CALIB % k)
+calib_ids = splits["train"][:N_CALIB]  # calibration from TRAIN only
 class Reader(CalibrationDataReader):
     def __init__(self): self.it = iter(calib_ids)
     def get_next(self):
@@ -72,7 +85,9 @@ for tag, method, excl in [("int8_minmax", CalibrationMethod.MinMax, []),
     quantize_static(str(WORK / "fp32_pre.onnx"), str(p), Reader(), quant_format=QuantFormat.QDQ,
                     per_channel=True, weight_type=QuantType.QInt8, activation_type=QuantType.QUInt8,
                     calibrate_method=method, nodes_to_exclude=excl,
-                    extra_options={"CalibPercentile": 99.99} if method == CalibrationMethod.Percentile else {})
+                    extra_options={"CalibPercentile": 99.99, "CalibMaxIntermediateOutputs": FLUSH} if method == CalibrationMethod.Percentile
+                    else {"CalibMaxIntermediateOutputs": FLUSH})
+    import gc; gc.collect()
     variants[tag] = p
 quantize_dynamic(str(WORK / "fp32_pre.onnx"), str(WORK / "ppe_int8_dynamic.onnx"), weight_type=QuantType.QUInt8)
 variants["int8_dynamic"] = WORK / "ppe_int8_dynamic.onnx"
@@ -112,7 +127,8 @@ for tag, p in formats.items():
             x = xs[k % len(xs)]; t0 = time.perf_counter(); s.run(None, {"images": x}); t.append((time.perf_counter() - t0) * 1000)
         row["cpu_ms_median"] = float(np.median(t)); row["cpu_ms_p90"] = float(np.percentile(t, 90))
     rows[tag] = row
-json.dump({"cpu": cpu, "threads": 4, "ort": ort.__version__, "versions": {m: __import__(m).__version__ for m in ("ultralytics", "onnx", "torch")}, "epochs_run": EPOCHS, "int8_variant": chosen,
+json.dump({"cpu": cpu, "threads": 4, "ort": ort.__version__, "versions": {m: __import__(m).__version__ for m in ("ultralytics", "onnx", "torch")}, "epochs_run": EPOCHS, "calibration_images": N_CALIB, "reused_weights": bool(prev), "int8_variant": chosen,
            "int8_val_selection": val_scores, "test_images": len(splits["test"]), "results": rows},
           open(OUT / "results.json", "w"), indent=1)
 print(json.dumps(rows, indent=1))
+shutil.rmtree(WORK / "runs", ignore_errors=True)

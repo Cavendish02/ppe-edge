@@ -60,11 +60,11 @@ from onnxruntime.quantization import (CalibrationDataReader, CalibrationMethod, 
 from onnxruntime.quantization.shape_inference import quant_pre_process
 quant_pre_process(str(OUT / "ppe_fp32.onnx"), str(WORK / "fp32_pre.onnx"))
 
-N_CALIB = 200
+N_CALIB = 128  # 200 was OOM-killed on Kaggle (all intermediate activations are kept per image)
 # ORT's CalibMaxIntermediateOutputs flushes the activation buffer every k images to cap RAM (the first run was
 # OOM-killed). If k divides the image count the buffer is empty at the end and ORT raises "No data is collected",
 # so pick k from the image count instead of hard-coding it.
-FLUSH = next(k for k in range(24, 64) if N_CALIB % k)
+FLUSH = next(k for k in range(8, 64) if N_CALIB % k)
 calib_ids = splits["train"][:N_CALIB]  # calibration from TRAIN only
 class Reader(CalibrationDataReader):
     def __init__(self): self.it = iter(calib_ids)
@@ -80,13 +80,14 @@ head_nodes = [n.name for n in g.node if "/model.23/" in n.name and any(k in n.na
 variants = {}
 for tag, method, excl in [("int8_minmax", CalibrationMethod.MinMax, []),
                          ("int8_minmax_headfp32", CalibrationMethod.MinMax, head_nodes),
-                         ("int8_percentile_headfp32", CalibrationMethod.Percentile, head_nodes)]:
+                         # Percentile (histogram) calibration was OOM-killed on Kaggle's 30 GB, replaced by moving-average MinMax
+                         ("int8_minmax_movavg_headfp32", CalibrationMethod.MinMax, head_nodes)]:
     p = WORK / f"ppe_{tag}.onnx"
+    print(f"[quant] {tag} start, calib={N_CALIB} flush={FLUSH}", flush=True)
     quantize_static(str(WORK / "fp32_pre.onnx"), str(p), Reader(), quant_format=QuantFormat.QDQ,
                     per_channel=True, weight_type=QuantType.QInt8, activation_type=QuantType.QUInt8,
                     calibrate_method=method, nodes_to_exclude=excl,
-                    extra_options={"CalibPercentile": 99.99, "CalibMaxIntermediateOutputs": FLUSH} if method == CalibrationMethod.Percentile
-                    else {"CalibMaxIntermediateOutputs": FLUSH})
+                    extra_options={"CalibMaxIntermediateOutputs": FLUSH, "CalibMovingAverage": "movavg" in tag})
     import gc; gc.collect()
     variants[tag] = p
 quantize_dynamic(str(WORK / "fp32_pre.onnx"), str(WORK / "ppe_int8_dynamic.onnx"), weight_type=QuantType.QUInt8)
@@ -128,7 +129,7 @@ for tag, p in formats.items():
         row["cpu_ms_median"] = float(np.median(t)); row["cpu_ms_p90"] = float(np.percentile(t, 90))
     rows[tag] = row
 json.dump({"cpu": cpu, "threads": 4, "ort": ort.__version__, "versions": {m: __import__(m).__version__ for m in ("ultralytics", "onnx", "torch")}, "epochs_run": EPOCHS, "calibration_images": N_CALIB, "reused_weights": bool(prev), "int8_variant": chosen,
-           "int8_val_selection": val_scores, "test_images": len(splits["test"]), "results": rows},
+           "int8_val_selection": val_scores, "int8_not_run": {"percentile_headfp32": "OOM-killed during histogram calibration (Kaggle CPU, 30 GB)"}, "test_images": len(splits["test"]), "results": rows},
           open(OUT / "results.json", "w"), indent=1)
 print(json.dumps(rows, indent=1))
 shutil.rmtree(WORK / "runs", ignore_errors=True)

@@ -1,0 +1,84 @@
+{
+ "cpu": "Intel(R) Xeon(R) CPU @ 2.20GHz",
+ "threads": 4,
+ "ort": "1.32.0",
+ "versions": {
+  "ultralytics": "8.4.254",
+  "onnx": "1.23.2",
+  "torch": "2.11.0+cpu"
+ },
+ "epochs_run": 60,
+ "calibration_images": 128,
+ "reused_weights": true,
+ "int8_variant": "int8_minmax_movavg_headfp32",
+ "int8_val_selection": {
+  "int8_minmax": 0.0,
+  "int8_minmax_headfp32": 0.5863927718056318,
+  "int8_minmax_movavg_headfp32": 0.5895955246456692,
+  "int8_dynamic": 0.6148837442910544
+ },
+ "int8_not_run": {
+  "percentile_headfp32": "OOM-killed during histogram calibration (Kaggle CPU, 30 GB)"
+ },
+ "test_images": 750,
+ "results": {
+  "pytorch_fp32": {
+   "map50": 0.6377800318841899,
+   "map50_95": 0.4219927452139013,
+   "ap50_per_class": {
+    "helmet": 0.963462725159801,
+    "head": 0.9320051221412681,
+    "person": 0.017872248351500662
+   },
+   "size_mb": 5.50793
+  },
+  "onnx_fp32": {
+   "map50": 0.6389482154627638,
+   "map50_95": 0.4218952026539295,
+   "ap50_per_class": {
+    "helmet": 0.9621424688495648,
+    "head": 0.9322645486304028,
+    "person": 0.022437628908323983
+   },
+   "size_mb": 10.66523,
+   "cpu_ms_median": 90.9544644999869,
+   "cpu_ms_p90": 93.08348930014745
+  },
+  "onnx_fp16": {
+   "map50": 0.6389999284753366,
+   "map50_95": 0.42199062096220835,
+   "ap50_per_class": {
+    "helmet": 0.9621544479189861,
+    "head": 0.9323550382303021,
+    "person": 0.022490299276721557
+   },
+   "size_mb": 5.387237,
+   "cpu_ms_median": 78.5640600000761,
+   "cpu_ms_p90": 81.45807100004276
+  },
+  "onnx_int8": {
+   "map50": 0.6232500313390789,
+   "map50_95": 0.399733221803851,
+   "ap50_per_class": {
+    "helmet": 0.9281429395867601,
+    "head": 0.9231706789977037,
+    "person": 0.018436475432772756
+   },
+   "size_mb": 3.242614,
+   "cpu_ms_median": 94.8246374999826,
+   "cpu_ms_p90": 97.18971030006287
+  },
+  "onnx_int8_dynamic": {
+   "map50": 0.6383021723882515,
+   "map50_95": 0.4195034937066865,
+   "ap50_per_class": {
+    "helmet": 0.9602446373809777,
+    "head": 0.9310396016366103,
+    "person": 0.023622278147166612
+   },
+   "size_mb": 3.008648,
+   "cpu_ms_median": 145.70643649994963,
+   "cpu_ms_p90": 149.64592030003132
+  }
+ }
+}

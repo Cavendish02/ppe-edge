@@ -7,7 +7,7 @@
 <meta name="description" content="Upload a site photo and see who is not wearing a hard hat. The model runs on your device; the photo never leaves it.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <header class="top">
@@ -25,6 +25,7 @@
       </label>
       <canvas id="canvas" hidden aria-label="Photo with detections"></canvas>
       <video id="video" playsinline muted hidden></video>
+      <p class="loading" id="loading" hidden>Loading the model (one time, about 3 MB)…</p>
     </div>
 
     <aside class="panel">
@@ -35,13 +36,14 @@
 
       <fieldset class="model">
         <legend>Model</legend>
-        <label><input type="radio" name="model" value="int8" checked> Small and fast <small>(INT8, <span data-size="onnx_int8">–</span>)</small></label>
-        <label><input type="radio" name="model" value="fp32"> Full precision <small>(FP32, <span data-size="onnx_fp32">–</span>)</small></label>
+        <label><input type="radio" name="model" value="int8" checked> Small <small>(INT8, <span data-size="onnx_int8">–</span>)</small></label>
+        <label><input type="radio" name="model" value="fp32"> Full size <small>(FP32, <span data-size="onnx_fp32">–</span>)</small></label>
       </fieldset>
 
       <div class="actions">
         <button id="sample" type="button">Try a sample photo</button>
         <button id="cam" type="button">Use my camera</button>
+        <button id="another" type="button" hidden>Choose another photo</button>
       </div>
       <p class="timing" id="timing">Model not loaded yet.</p>
       <ul class="legend">
@@ -53,7 +55,7 @@
 
   <section class="numbers" aria-labelledby="numbers-h">
     <h2 id="numbers-h">What shrinking the model costs</h2>
-    <p>Same model, four formats, measured once on 750 held-out photos it never saw in training. Accuracy is mAP50 (higher is better). Speed is one photo on a server CPU, 4 threads.</p>
+    <p>Same model in several formats, scored once on 750 held-out photos it never saw in training. Accuracy is mAP50 across all three classes (higher is better); "no-helmet accuracy" is the class that matters on site. Time is one photo on a server CPU with 4 threads.</p>
     <div class="table-wrap"><table id="results"><thead><tr><th scope="col">Format</th><th scope="col">Accuracy</th><th scope="col">No-helmet accuracy</th><th scope="col">Time per photo</th><th scope="col">File size</th></tr></thead><tbody></tbody></table></div>
     <p class="note" id="hw"></p>
   </section>
@@ -71,6 +73,6 @@
 <footer><a href="https://github.com/Cavendish02/ppe-edge">Code, data card and how the numbers were measured</a></footer>
 
 <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js"></script>
-<script type="module" src="app.js"></script>
+<script type="module" src="app.js?v=5"></script>
 </body>
 </html>

@@ -1,11 +1,11 @@
 # --- pipeline (appended after ppe_edge/core.py by tools/build_kernel.py) ---
-# Runs on Kaggle (GPU T4 + its host CPU): prepare -> train -> export FP32/FP16/INT8
-# -> evaluate each format ONCE on the held-out test split -> CPU latency -> results.
+# Runs on Kaggle: prepare data -> train on GPU (or reuse a saved best.pt from an attached dataset)
+# -> export FP32/FP16/INT8 -> evaluate each format ONCE on the held-out test split -> CPU latency -> results.json
 import json, os, platform, shutil, subprocess, sys, time
 from pathlib import Path
 
 subprocess.run([sys.executable, "-m", "pip", "-q", "install", "ultralytics>=8.3.200",
-                "onnx", "onnxruntime", "onnxslim", "onnxconverter-common"], check=True)
+                "onnx", "onnxruntime", "onnxslim"], check=True)
 import numpy as np
 from PIL import Image
 
@@ -118,23 +118,23 @@ formats = {"pytorch_fp32": OUT / "best.pt", "onnx_fp32": OUT / "ppe_fp32.onnx",
            "onnx_fp16": OUT / "ppe_fp16.onnx", "onnx_int8": OUT / "ppe_int8.onnx",
            "onnx_int8_dynamic": OUT / "ppe_int8_dynamic.onnx"}
 for tag, p in formats.items():
-  try:
-      r = YOLO(str(p), task="detect").val(data=str(yaml), split="test", imgsz=640, batch=1, device="cpu", plots=False, verbose=False)
-      row = {"map50": float(r.box.map50), "map50_95": float(r.box.map),
-             "ap50_per_class": dict(zip(CLASSES, [float(x) for x in r.box.ap50])),
-             "size_mb": p.stat().st_size / 1e6}
-      if p.suffix == ".onnx":
-          so = ort.SessionOptions(); so.intra_op_num_threads = 4
-          s = ort.InferenceSession(str(p), so, providers=["CPUExecutionProvider"])
-          xs = [letterbox(im)[0] for im in test_imgs]
-          for x in xs[:5] * 4: s.run(None, {"images": x})  # warm-up 20
-          t = []
-          for k in range(200):
-              x = xs[k % len(xs)]; t0 = time.perf_counter(); s.run(None, {"images": x}); t.append((time.perf_counter() - t0) * 1000)
-          row["cpu_ms_median"] = float(np.median(t)); row["cpu_ms_p90"] = float(np.percentile(t, 90))
-      rows[tag] = row
-  except Exception as e:  # keep the other rows; record the failure
-    rows[tag] = {"failed": f"{type(e).__name__}: {e}"[:300]}
+    try:
+        r = YOLO(str(p), task="detect").val(data=str(yaml), split="test", imgsz=640, batch=1, device="cpu", plots=False, verbose=False)
+        row = {"map50": float(r.box.map50), "map50_95": float(r.box.map),
+               "ap50_per_class": dict(zip(CLASSES, [float(x) for x in r.box.ap50])),
+               "size_mb": p.stat().st_size / 1e6}
+        if p.suffix == ".onnx":
+            so = ort.SessionOptions(); so.intra_op_num_threads = 4
+            s = ort.InferenceSession(str(p), so, providers=["CPUExecutionProvider"])
+            xs = [letterbox(im)[0] for im in test_imgs]
+            for x in xs[:5] * 4: s.run(None, {"images": x})  # warm-up 20
+            t = []
+            for k in range(200):
+                x = xs[k % len(xs)]; t0 = time.perf_counter(); s.run(None, {"images": x}); t.append((time.perf_counter() - t0) * 1000)
+            row["cpu_ms_median"] = float(np.median(t)); row["cpu_ms_p90"] = float(np.percentile(t, 90))
+        rows[tag] = row
+    except Exception as e:  # keep the other rows; record the failure
+        rows[tag] = {"failed": f"{type(e).__name__}: {e}"[:300]}
 json.dump({"cpu": cpu, "threads": 4, "ort": ort.__version__, "versions": {m: __import__(m).__version__ for m in ("ultralytics", "onnx", "torch")}, "epochs_run": EPOCHS, "calibration_images": N_CALIB, "reused_weights": bool(prev), "int8_variant": chosen,
            "int8_val_selection": val_scores, "int8_not_run": {"percentile_headfp32": "OOM-killed during histogram calibration (Kaggle CPU, 30 GB)"}, "test_images": len(splits["test"]), "results": rows},
           open(OUT / "results.json", "w"), indent=1)

@@ -38,7 +38,7 @@ Test split: 750 images, evaluated once per format. CPU: Intel(R) Xeon(R) CPU @ 2
 
 Server latency moves by about 5% between Kaggle runs (FP32 was 86.7 ms in an earlier run of the same script); accuracy numbers were identical across runs.
 
-Everything above is produced by one Kaggle run (`kaggle/pipeline.py`) and rendered by `tools/make_results.py`; CI fails if this table and [`eval/results.md`](eval/results.md) drift apart.
+Everything above is produced by one Kaggle run of `kaggle/pipeline.py` (re-measuring the saved trained weights) and rendered by `tools/make_results.py`; CI fails if this table and [`eval/results.md`](eval/results.md) drift apart.
 
 ## How the numbers were made
 | Step | Detail |
@@ -63,7 +63,13 @@ python -m venv .venv; .venv\Scripts\pip install numpy pytest
 .venv\Scripts\pytest -q                         # unit tests (no model needed)
 cd web; python -m http.server 8000              # demo at http://localhost:8000
 ```
-Retrain and re-measure: `python tools/build_kernel.py <kaggle-user>` then `kaggle kernels push -p kaggle/build`.
+Retrain and re-measure on Kaggle (free GPU):
+```powershell
+python tools/build_kernel.py <kaggle-user>                                         # full run: train + export + measure
+python tools/build_kernel.py <kaggle-user> ppe-edge-quantize <user>/<weights-dataset>  # re-measure from a saved best.pt, CPU only
+kaggle kernels push -p kaggle/build
+```
+Then copy the kernel's `out/results.json` to `web/results.json` and run `python tools/make_results.py`.
 
 ## Licences
 Code: MIT. Dataset: CC0-1.0. The trained weights (`web/models/*.onnx`) are derived from Ultralytics YOLO11 and are under **AGPL-3.0**; see [MODEL_LICENSE.md](MODEL_LICENSE.md).

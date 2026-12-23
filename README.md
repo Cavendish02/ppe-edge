@@ -71,8 +71,8 @@ kaggle kernels push -p kaggle/build
 ```
 Then copy the kernel's `out/results.json` to `web/results.json` and run `python tools/make_results.py`.
 
-## Licences
-Code: MIT. Dataset: CC0-1.0. The trained weights (`web/models/*.onnx`) are derived from Ultralytics YOLO11 and are under **AGPL-3.0**; see [MODEL_LICENSE.md](MODEL_LICENSE.md).
+## Licence
+Copyright (C) 2026 Mohammed Abdullah. The code and the trained weights (`web/models/*.onnx`) are under **AGPL-3.0**; see [LICENSE](LICENSE). The weights are derived from Ultralytics YOLO11, which is AGPL-3.0 too; see [MODEL_LICENSE.md](MODEL_LICENSE.md). Dataset: CC0-1.0.
 
 ## Limits
 Mostly daylight, close-range photos. Night CCTV and distant workers are weaker. It detects heads and hard hats only, not vests or harnesses. Use it to help a safety officer, not to replace one.

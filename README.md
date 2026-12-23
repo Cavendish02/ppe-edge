@@ -1,6 +1,6 @@
 # PPE Edge: a hard-hat check that runs on the device
 
-[![CI](https://github.com/Cavendish02/ppe-edge/actions/workflows/ci.yml/badge.svg)](https://github.com/Cavendish02/ppe-edge/actions/workflows/ci.yml)
+[![CI](https://github.com/iam-kyuubi/ppe-edge/actions/workflows/ci.yml/badge.svg)](https://github.com/iam-kyuubi/ppe-edge/actions/workflows/ci.yml)
 
 **Live demo: [ppe-edge.vercel.app](https://ppe-edge.vercel.app)**. Upload a site photo; the model runs in your browser and the photo never leaves your device.
 
